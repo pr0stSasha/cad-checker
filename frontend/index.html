@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CAD Inspection Platform — Сверка 2D-чертежей и 3D-моделей</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-lg">CAD</div>
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight">CAD Normocontrol &amp; 3D Inspector</h1>
+          <p class="text-xs text-slate-400">OpenCASCADE Geometry Engine + Vision-Language Verification</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 text-xs text-slate-400">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Async Workers Active
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+    <!-- Левая колонка: Загрузка и Очередь задач -->
+    <section class="lg:col-span-4 space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <h2 class="text-base font-semibold mb-4">Новая проверка детали</h2>
+        <form id="uploadForm" class="space-y-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Обозначение / имя детали</label>
+            <input id="caseName" type="text" value="p00010_part" required
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500" />
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Модель VLM (OpenCode Free)</label>
+            <select id="modelSelect"
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500">
+              <option value="opencode/nemotron-3.5-super-vl-free" selected>opencode/nemotron-3.5-super-vl-free</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">1. Чертёж (PNG / JPG)</label>
+            <input id="drawingInput" type="file" accept=".png,.jpg,.jpeg" required
+              class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">2. 3D-модель (STEP / STP)</label>
+            <input id="stepInput" type="file" accept=".step,.stp" required
+              class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700" />
+          </div>
+
+          <button type="submit" id="submitBtn"
+            class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-medium text-sm transition shadow-lg shadow-indigo-600/20">
+            Отправить в очередь проверки
+          </button>
+        </form>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-semibold">Очередь и история задач</h2>
+          <button onclick="loadJobs()" class="text-xs text-indigo-400 hover:underline">Обновить</button>
+        </div>
+        <div id="jobsList" class="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+          <p class="text-xs text-slate-500">Загрузка списка задач...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Правая колонка: Детальный отчёт -->
+    <section class="lg:col-span-8">
+      <div id="emptyState" class="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center">
+        <p class="text-slate-400 text-sm">Выберите задачу из очереди слева или загрузите новую пару файлов (чертёж + STEP).</p>
+      </div>
+
+      <div id="reportView" class="hidden space-y-6">
+        <!-- Заголовок и прогресс -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h2 id="repTitle" class="text-xl font-bold">—</h2>
+                <span id="repStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-800">—</span>
+              </div>
+              <p id="repStage" class="text-xs text-slate-400 mt-1">—</p>
+            </div>
+            <button id="downloadJsonBtn" onclick="downloadCurrentJson()"
+              class="hidden px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium border border-slate-700">
+              Скачать JSON-отчёт
+            </button>
+          </div>
+          <div class="w-full bg-slate-950 rounded-full h-2 mt-4 overflow-hidden">
+            <div id="repProgress" class="bg-indigo-500 h-2 transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Метрики -->
+        <div id="metricsGrid" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Всего размеров</div>
+            <div id="mTotal" class="text-2xl font-bold mt-1">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-emerald-400">Совпало</div>
+            <div id="mMatched" class="text-2xl font-bold text-emerald-400 mt-1">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-amber-400">Частично</div>
+            <div id="mPartial" class="text-2xl font-bold text-amber-400 mt-1">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-rose-400">Расхождения</div>
+            <div id="mMismatch" class="text-2xl font-bold text-rose-400 mt-1">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-indigo-400">Соответствие</div>
+            <div id="mRate" class="text-2xl font-bold text-indigo-400 mt-1">0%</div>
+          </div>
+        </div>
+
+        <!-- Визуальное сравнение и Карта расхождений -->
+        <div id="visualsSection" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-semibold">Визуальная верификация: Чертёж, 3D-проекции и Карта расхождений</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="text-xs text-slate-300 font-medium mb-2 text-center">Исходный 2D-чертёж</div>
+              <img id="imgDrawing" class="w-full h-64 object-contain rounded bg-white" />
+            </div>
+            <div class="bg-slate-950 border border-rose-500/40 rounded-xl p-3">
+              <div class="text-xs text-rose-300 font-medium mb-2 text-center">Карта расхождений 3D (Красный = Ошибки, Зелёный = ОК)</div>
+              <img id="imgDiff" class="w-full h-64 object-contain rounded bg-white" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-2">
+              <div class="text-[11px] text-slate-400 mb-1 text-center">3D Проекция XY</div>
+              <img id="imgXY" class="w-full h-36 object-contain rounded bg-white" />
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-2">
+              <div class="text-[11px] text-slate-400 mb-1 text-center">3D Проекция XZ</div>
+              <img id="imgXZ" class="w-full h-36 object-contain rounded bg-white" />
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-2">
+              <div class="text-[11px] text-slate-400 mb-1 text-center">3D Проекция YZ</div>
+              <img id="imgYZ" class="w-full h-36 object-contain rounded bg-white" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Таблица размеров -->
+        <div id="tableSection" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="text-sm font-semibold">Ведомость сверки размеров и допусков</h3>
+            <select id="statusFilter" onchange="renderTable()"
+              class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs">
+              <option value="all">Все статусы</option>
+              <option value="mismatch">Только расхождения (mismatch / diff)</option>
+              <option value="nominal_match">Только совпавшие</option>
+              <option value="partial">Частично проверяемые</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                                      <th class="py-2.5 px-2">ID</th>
+                  <th class="py-2.5 px-2">Элемент</th>
+                  <th class="py-2.5 px-2">Чертёж</th>
+                  <th class="py-2.5 px-2">3D (мм)</th>
+                  <th class="py-2.5 px-2">Δ (мм)</th>
+                  <th class="py-2.5 px-2">Статус</th>
+                  <th class="py-2.5 px-2">Грани</th>
+                  <th class="py-2.5 px-2">Заключение</th>
+                </tr>
+              </thead>
+              <tbody id="itemsBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentJobId = null;
+    let currentReport = null;
+
+    const STATUS_MAP = {
+      nominal_match: { label: "Совпадает", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
+      partial: { label: "Частично", cls: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
+      nominal_difference: { label: "Отклонение", cls: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
+      mismatch: { label: "Несоответствие", cls: "bg-rose-500/15 text-rose-400 border-rose-500/30" },
+      not_verifiable: { label: "Не проверяемо", cls: "bg-slate-700/40 text-slate-300 border-slate-600" },
+      context: { label: "Контекст", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" },
+    };
+
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("submitBtn");
+      btn.disabled = true;
+      btn.textContent = "Загрузка...";
+
+      try {
+        const fd = new FormData();
+        fd.append("case_name", document.getElementById("caseName").value);
+        fd.append("model", document.getElementById("modelSelect").value);
+        fd.append("drawing", document.getElementById("drawingInput").files[0]);
+        fd.append("step_file", document.getElementById("stepInput").files[0]);
+
+        const res = await fetch("/api/v1/jobs", { method: "POST", body: fd });
+        const data = await res.json();
+        currentJobId = data.job_id;
+        await loadJobs();
+        await selectJob(currentJobId);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Отправить в очередь проверки";
+      }
+    });
+
+    async function loadJobs() {
+      const res = await fetch("/api/v1/jobs");
+      const jobs = await res.json();
+      const box = document.getElementById("jobsList");
+
+      if (!jobs.length) {
+        box.innerHTML = '<p class="text-xs text-slate-500">Задач пока нет.</p>';
+        return;
+      }
+
+      box.innerHTML = jobs.map((j) => {
+        const active = j.job_id === currentJobId
+          ? "border-indigo-500 bg-slate-800/70"
+          : "border-slate-800 bg-slate-950/60 hover:border-slate-700";
+        const dot = j.status === "completed"
+          ? "bg-emerald-400"
+          : (j.status === "failed" ? "bg-rose-400" : "bg-amber-400 animate-pulse");
+
+        return `
+          <div onclick="selectJob('${j.job_id}')" class="cursor-pointer border ${active} rounded-xl p-3 transition">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold truncate">${j.case_name}</span>
+              <span class="w-2 h-2 rounded-full ${dot}"></span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-1 truncate">${j.stage_message}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function selectJob(jobId) {
+      currentJobId = jobId;
+      const res = await fetch(`/api/v1/jobs/${jobId}`);
+      const job = await res.json();
+
+      document.getElementById("emptyState").classList.add("hidden");
+      document.getElementById("reportView").classList.remove("hidden");
+      document.getElementById("repTitle").textContent = `${job.case_name} (#${job.job_id})`;
+      document.getElementById("repStatusBadge").textContent = job.status;
+      document.getElementById("repStage").textContent = job.error ? `Ошибка: ${job.error}` : job.stage_message;
+      document.getElementById("repProgress").style.width = `${job.progress_percent}%`;
+
+      if (job.status === "completed" && job.report) {
+        currentReport = job.report;
+        document.getElementById("downloadJsonBtn").classList.remove("hidden");
+        document.getElementById("metricsGrid").classList.remove("hidden");
+        document.getElementById("visualsSection").classList.remove("hidden");
+        document.getElementById("tableSection").classList.remove("hidden");
+
+        const s = job.report.summary || {};
+        document.getElementById("mTotal").textContent = s.total_elements ?? 0;
+        document.getElementById("mMatched").textContent = s.matched_count ?? 0;
+        document.getElementById("mPartial").textContent = s.partial_count ?? 0;
+        document.getElementById("mMismatch").textContent = s.mismatched_count ?? 0;
+        document.getElementById("mRate").textContent = `${s.match_rate_percent ?? 0}%`;
+
+        const art = job.report.artifacts || {};
+        const v3d = art.views_3d || {};
+        document.getElementById("imgDrawing").src = art.drawing || "";
+        document.getElementById("imgDiff").src = art.diff_overlay || "";
+        document.getElementById("imgXY").src = v3d.view_xy || "";
+        document.getElementById("imgXZ").src = v3d.view_xz || "";
+        document.getElementById("imgYZ").src = v3d.view_yz || "";
+
+        renderTable();
+      } else {
+        currentReport = null;
+        document.getElementById("downloadJsonBtn").classList.add("hidden");
+        document.getElementById("metricsGrid").classList.add("hidden");
+        document.getElementById("visualsSection").classList.add("hidden");
+        document.getElementById("tableSection").classList.add("hidden");
+      }
+
+      await loadJobs();
+    }
+
+    function renderTable() {
+      if (!currentReport) return;
+      const filter = document.getElementById("statusFilter").value;
+      const items = (currentReport.items || []).filter((it) => {
+        if (filter === "all") return true;
+        if (filter === "mismatch") return it.status === "mismatch" || it.status === "nominal_difference";
+        return it.status === filter;
+      });
+
+      document.getElementById("itemsBody").innerHTML = items.map((it) => {
+        const st = STATUS_MAP[it.status] || { label: it.status, cls: "bg-slate-800 text-slate-300" };
+        const delta = it.delta_mm !== null && it.delta_mm !== undefined
+          ? `${it.delta_mm > 0 ? "+" : ""}${it.delta_mm}`
+          : "—";
+        const faces = (it.evidence_faces || []).join(", ") || "—";
+
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-2.5 px-2 font-mono text-slate-400">${it.id}</td>
+            <td class="py-2.5 px-2 font-medium">${it.element_name}</td>
+            <td class="py-2.5 px-2 font-mono text-indigo-300">${it.drawing_requirement}</td>
+            <td class="py-2.5 px-2 font-mono">${it.measured_3d_mm ?? "—"}</td>
+            <td class="py-2.5 px-2 font-mono">${delta}</td>
+            <td class="py-2.5 px-2">
+              <span class="px-2 py-0.5 rounded-full border text-[11px] ${st.cls}">${st.label}</span>
+            </td>
+            <td class="py-2.5 px-2 font-mono text-slate-400">${faces}</td>
+            <td class="py-2.5 px-2 text-slate-300 max-w-xs">${it.comment_ru}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function downloadCurrentJson() {
+      if (!currentReport) return;
+      const blob = new Blob([JSON.stringify(currentReport, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentReport.case_name}_report.json`;
+      a.click();
+    }
+
+    setInterval(async () => {
+      await loadJobs();
+      if (currentJobId) {
+        const res = await fetch(`/api/v1/jobs/${currentJobId}`);
+        const job = await res.json();
+        if (job.status !== "completed" && job.status !== "failed") {
+          await selectJob(currentJobId);
+        } else if (!currentReport && job.status === "completed") {
+          await selectJob(currentJobId);
+        }
+      }
+    }, 2500);
+
+    loadJobs();
+  </script>
+</body>
+</html>

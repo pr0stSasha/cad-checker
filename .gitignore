@@ -1,0 +1,47 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# --- Виртуальное окружение ---
+.venv/
+venv/
+env/
+
+# --- Секреты / окружение ---
+.env
+.env.local
+# NOTE: .env.example НЕ игнорируется — он должен оставаться в репозитории.
+
+# --- Кэши и временные файлы ---
+*.log
+*.tmp
+*.temp
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- IDE / ОС ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Рабочие/генерируемые данные проекта ---
+storage/
+eval_results*/
+harness_results/
+harness_single/
+test_data/
+dataset_clean/
+benchmark_dataset/
+
+# --- Временные файлы пайплайна и сгенерированные отчёты ---
+_tmp_case/
+report_p00010.json
+report_*.json
+evaluation.json
+evaluation.md

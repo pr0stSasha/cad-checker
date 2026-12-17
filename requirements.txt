@@ -1,0 +1,38 @@
+# =====================================================================
+# CAD Inspection — зависимости проекта
+# (сверка 2D-чертежей и 3D CAD-моделей)
+# =====================================================================
+#
+# ВАЖНО: OCP / pythonocc-core (Python-биндинги OpenCASCADE, импортируется как `OCP`)
+# НЕ ставится обычным `pip install pythonocc-core` из PyPI в актуальной версии.
+# Его ставят через conda или готовый wheel:
+#   conda install -c conda-forge pythonocc-core=7.8.1
+#   либо:  pip install cadquery-ocp      # wheel с биндингами OCP (используется в этом проекте)
+# Поэтому строки для OCP ниже закомментированы — установите одним из способов выше.
+
+# --- Веб-сервис (backend/main.py + frontend/index.html) ---
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9        # приём файлов и форм (UploadFile, File, Form)
+pydantic>=2.7                  # схемы/валидация FastAPI
+aiosqlite>=0.20                # хранение очереди задач (backend/database.py)
+
+# --- Загрузка переменных окружения (.env) ---
+python-dotenv>=1.0
+
+# --- Визуализация 3D-проекций и обработка изображений ---
+matplotlib>=3.8                # backend/cad_engine.py
+numpy>=1.26                    # backend/validator.py
+Pillow>=10.0                   # import PIL (backend/vision_slicer.py)
+opencv-python-headless>=4.9    # import cv2 (backend/validator.py, vision_slicer.py)
+
+# --- Утилиты подготовки датасета (tools/pdf_to_png.py) ---
+PyMuPDF>=1.24                  # import fitz
+
+# --- OpenCASCADE (OCP) — см. комментарий выше, ставится через conda/wheel ---
+# pythonocc-core>=7.8.1
+# cadquery-ocp>=7.8.0
+
+# --- OpenCode CLI (внешний бинарник, НЕ pip-пакет) ---
+# Используется агентами для вызова VLM-моделей. Установите вручную с https://opencode.ai
+# (нужен исполняемый файл opencode-cli.exe / opencode в PATH).
